@@ -1,0 +1,847 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Atlas Mobility — Hospital Assessment Toolkit</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            atlas: { blue: '#0033C1', dark: '#071B4E', gray: '#667085', text: '#344054', light: '#EBF0FF', green: '#059669', red: '#DC2626', amber: '#D97706' }
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    html { scroll-behavior: smooth; }
+    @media print { .no-print { display: none !important; } .print-only { display: block !important; } body { font-size: 11px; } }
+    .print-only { display: none; }
+    .tab-active { background-color: #0033C1; color: white; }
+    .unit-active { background-color: #EBF0FF; border-left: 3px solid #0033C1; }
+    .score-badge { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: 50%; font-weight: 700; font-size: 14px; }
+    .score-high { background: #dcfce7; color: #166534; }
+    .score-mid { background: #fef9c3; color: #854d0e; }
+    .score-low { background: #fee2e2; color: #991b1b; }
+    textarea { resize: vertical; }
+    input[type="number"] { -moz-appearance: textfield; }
+    input::-webkit-outer-spin-button, input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+  </style>
+</head>
+<body class="bg-gray-100 text-atlas-text min-h-screen">
+
+  <!-- Header -->
+  <header class="bg-atlas-dark text-white py-3 px-6 flex items-center justify-between no-print sticky top-0 z-50">
+    <div class="flex items-center space-x-4">
+      <span class="text-lg font-bold">ATLAS<span class="text-blue-400"> MOBILITY</span></span>
+      <span class="text-blue-300 text-sm">| Hospital Assessment Toolkit</span>
+    </div>
+    <div class="flex items-center space-x-4">
+      <span id="save-status" class="text-xs text-green-400">All changes saved</span>
+      <button onclick="exportJSON()" class="text-xs bg-blue-800 px-3 py-1.5 rounded hover:bg-blue-700">Export Data</button>
+      <button onclick="importJSON()" class="text-xs bg-blue-800 px-3 py-1.5 rounded hover:bg-blue-700">Import Data</button>
+      <input type="file" id="import-file" class="hidden" accept=".json" onchange="handleImport(event)">
+      <button onclick="generateReport()" class="text-xs bg-atlas-blue px-4 py-1.5 rounded font-semibold hover:bg-blue-700">Generate Report</button>
+    </div>
+  </header>
+
+  <div class="flex no-print">
+    <!-- Sidebar -->
+    <aside class="w-64 bg-white border-r border-gray-200 min-h-screen sticky top-12 overflow-y-auto">
+      <!-- Hospital Info -->
+      <div class="p-4 border-b border-gray-200">
+        <h3 class="text-xs font-semibold text-atlas-gray uppercase tracking-wide mb-2">Assessment Info</h3>
+        <input type="text" id="hospital-name" placeholder="Hospital Name" class="w-full text-sm border rounded px-2 py-1.5 mb-2" onchange="saveField('hospitalName', this.value)">
+        <input type="text" id="assessor-name" placeholder="Assessor Name" class="w-full text-sm border rounded px-2 py-1.5 mb-2" onchange="saveField('assessorName', this.value)">
+        <input type="date" id="assessment-date" class="w-full text-sm border rounded px-2 py-1.5 mb-2" onchange="saveField('assessmentDate', this.value)">
+        <input type="number" id="total-beds" placeholder="Total Licensed Beds" class="w-full text-sm border rounded px-2 py-1.5 mb-2" onchange="saveField('totalBeds', this.value)">
+        <input type="number" id="avg-occupancy" placeholder="Avg Occupancy %" class="w-full text-sm border rounded px-2 py-1.5" onchange="saveField('avgOccupancy', this.value)">
+      </div>
+
+      <!-- Progress -->
+      <div class="p-4 border-b border-gray-200">
+        <h3 class="text-xs font-semibold text-atlas-gray uppercase tracking-wide mb-2">Progress</h3>
+        <div class="w-full bg-gray-200 rounded-full h-2 mb-1">
+          <div id="progress-bar" class="bg-atlas-blue h-2 rounded-full transition-all" style="width:0%"></div>
+        </div>
+        <p id="progress-text" class="text-xs text-atlas-gray">0% complete</p>
+      </div>
+
+      <!-- Module Navigation -->
+      <nav class="p-2">
+        <h3 class="text-xs font-semibold text-atlas-gray uppercase tracking-wide px-2 mb-2">Modules</h3>
+        <button onclick="switchModule('hapi')" id="nav-hapi" class="w-full text-left text-sm px-3 py-2 rounded mb-1 hover:bg-gray-100 flex items-center justify-between tab-active">
+          <span>HAPI Program</span><span id="badge-hapi" class="score-badge score-mid text-xs">--</span>
+        </button>
+        <button onclick="switchModule('falls')" id="nav-falls" class="w-full text-left text-sm px-3 py-2 rounded mb-1 hover:bg-gray-100 flex items-center justify-between">
+          <span>Falls Program</span><span id="badge-falls" class="score-badge score-mid text-xs">--</span>
+        </button>
+        <button onclick="switchModule('mobility')" id="nav-mobility" class="w-full text-left text-sm px-3 py-2 rounded mb-1 hover:bg-gray-100 flex items-center justify-between">
+          <span>Early Mobility</span><span id="badge-mobility" class="score-badge score-mid text-xs">--</span>
+        </button>
+        <button onclick="switchModule('equipment')" id="nav-equipment" class="w-full text-left text-sm px-3 py-2 rounded mb-1 hover:bg-gray-100 flex items-center justify-between">
+          <span>Equipment Inventory</span><span id="badge-equipment" class="score-badge score-mid text-xs">--</span>
+        </button>
+        <button onclick="switchModule('workforce')" id="nav-workforce" class="w-full text-left text-sm px-3 py-2 rounded mb-1 hover:bg-gray-100 flex items-center justify-between">
+          <span>Workforce Injuries</span><span id="badge-workforce" class="score-badge score-mid text-xs">--</span>
+        </button>
+        <button onclick="switchModule('financial')" id="nav-financial" class="w-full text-left text-sm px-3 py-2 rounded mb-1 hover:bg-gray-100 flex items-center justify-between">
+          <span>Financial Analysis</span><span id="badge-financial" class="score-badge score-mid text-xs">$</span>
+        </button>
+      </nav>
+    </aside>
+
+    <!-- Main Content -->
+    <main id="main-content" class="flex-1 p-6 max-w-5xl">
+      <!-- Content injected by JS -->
+    </main>
+  </div>
+
+  <!-- Report Output (hidden until generated) -->
+  <div id="report-output" class="hidden print-only"></div>
+
+  <script>
+  // ===== STATE MANAGEMENT =====
+  const STATE_KEY = 'atlas-assessment-v1';
+  let state = loadState();
+
+  function defaultState() {
+    return {
+      hospitalName: '', assessorName: '', assessmentDate: new Date().toISOString().slice(0,10),
+      totalBeds: '', avgOccupancy: '',
+      hapi: { policy: {}, assessment: {}, prevention: {}, monitoring: {}, education: {}, staffing: {}, data: {}, notes: '' },
+      falls: { policy: {}, assessment: {}, prevention: {}, monitoring: {}, education: {}, staffing: {}, data: {}, notes: '' },
+      mobility: { policy: {}, assessment: {}, protocols: {}, staffing: {}, data: {}, notes: '' },
+      equipment: { ceilingLifts: {}, floorLifts: {}, sitToStand: {}, lateralTransfer: {}, slings: {}, surfaces: {}, other: {}, notes: '' },
+      workforce: { claims: {}, injuries: {}, costs: {}, programs: {}, notes: '' },
+      units: [],
+      currentModule: 'hapi'
+    };
+  }
+
+  function loadState() {
+    try {
+      const saved = localStorage.getItem(STATE_KEY);
+      return saved ? { ...defaultState(), ...JSON.parse(saved) } : defaultState();
+    } catch(e) { return defaultState(); }
+  }
+
+  function saveState() {
+    localStorage.setItem(STATE_KEY, JSON.stringify(state));
+    document.getElementById('save-status').textContent = 'Saved ' + new Date().toLocaleTimeString();
+    updateProgress();
+    updateBadges();
+  }
+
+  function saveField(key, value) {
+    state[key] = value;
+    saveState();
+  }
+
+  function saveModuleField(module, section, key, value) {
+    if (!state[module]) state[module] = {};
+    if (!state[module][section]) state[module][section] = {};
+    state[module][section][key] = value;
+    saveState();
+  }
+
+  // ===== SCORING =====
+  function scoreForModule(mod) {
+    const data = state[mod];
+    if (!data) return null;
+    let total = 0, count = 0;
+    for (const section of Object.values(data)) {
+      if (typeof section === 'object' && section !== null) {
+        for (const [k, v] of Object.entries(section)) {
+          if (typeof v === 'number' || (typeof v === 'string' && !isNaN(v) && v !== '')) {
+            const num = Number(v);
+            if (num >= 0 && num <= 5) { total += num; count++; }
+          }
+        }
+      }
+    }
+    return count > 0 ? (total / count).toFixed(1) : null;
+  }
+
+  function scoreBadgeClass(score) {
+    if (score === null) return 'score-mid';
+    if (score >= 3.5) return 'score-high';
+    if (score >= 2.0) return 'score-mid';
+    return 'score-low';
+  }
+
+  function updateBadges() {
+    ['hapi','falls','mobility','equipment','workforce'].forEach(mod => {
+      const badge = document.getElementById('badge-' + mod);
+      const score = scoreForModule(mod);
+      if (badge) {
+        badge.textContent = score !== null ? score : '--';
+        badge.className = 'score-badge text-xs ' + scoreBadgeClass(score);
+      }
+    });
+  }
+
+  function updateProgress() {
+    const fields = document.querySelectorAll('#main-content input, #main-content select, #main-content textarea');
+    let filled = 0, total = fields.length;
+    fields.forEach(f => { if (f.value && f.value.trim() !== '') filled++; });
+    const pct = total > 0 ? Math.round((filled / total) * 100) : 0;
+    document.getElementById('progress-bar').style.width = pct + '%';
+    document.getElementById('progress-text').textContent = pct + '% complete';
+  }
+
+  // ===== MODULE TEMPLATES =====
+  const fmt = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 });
+
+  function ratingField(module, section, key, label, helpText) {
+    const val = state[module]?.[section]?.[key] || '';
+    return `
+      <div class="mb-4">
+        <label class="block text-sm font-medium text-atlas-text mb-1">${label}</label>
+        ${helpText ? `<p class="text-xs text-atlas-gray mb-1">${helpText}</p>` : ''}
+        <div class="flex space-x-2">
+          ${[0,1,2,3,4,5].map(n => `
+            <button onclick="saveModuleField('${module}','${section}','${key}',${n}); renderModule('${state.currentModule}')"
+              class="w-10 h-10 rounded-lg border-2 text-sm font-bold transition-all ${val == n ? (n<=1?'bg-red-500 text-white border-red-500':n<=3?'bg-amber-400 text-white border-amber-400':'bg-green-500 text-white border-green-500') : 'border-gray-300 text-gray-500 hover:border-atlas-blue'}">${n}</button>
+          `).join('')}
+        </div>
+        <div class="flex justify-between text-xs text-atlas-gray mt-1"><span>Not Present</span><span>Best Practice</span></div>
+      </div>`;
+  }
+
+  function textField(module, section, key, label, placeholder, type='text') {
+    const val = state[module]?.[section]?.[key] || '';
+    return `
+      <div class="mb-4">
+        <label class="block text-sm font-medium text-atlas-text mb-1">${label}</label>
+        <input type="${type}" value="${val}" placeholder="${placeholder}"
+          class="w-full border rounded-lg px-3 py-2 text-sm"
+          onchange="saveModuleField('${module}','${section}','${key}', this.value)">
+      </div>`;
+  }
+
+  function numberField(module, section, key, label, placeholder) {
+    return textField(module, section, key, label, placeholder, 'number');
+  }
+
+  function textareaField(module, section, key, label, placeholder) {
+    const val = state[module]?.[section]?.[key] || '';
+    return `
+      <div class="mb-4">
+        <label class="block text-sm font-medium text-atlas-text mb-1">${label}</label>
+        <textarea class="w-full border rounded-lg px-3 py-2 text-sm" rows="3" placeholder="${placeholder}"
+          onchange="saveModuleField('${module}','${section}','${key}', this.value)">${val}</textarea>
+      </div>`;
+  }
+
+  function selectField(module, section, key, label, options) {
+    const val = state[module]?.[section]?.[key] || '';
+    return `
+      <div class="mb-4">
+        <label class="block text-sm font-medium text-atlas-text mb-1">${label}</label>
+        <select class="w-full border rounded-lg px-3 py-2 text-sm" onchange="saveModuleField('${module}','${section}','${key}', this.value)">
+          <option value="">Select...</option>
+          ${options.map(o => `<option value="${o}" ${val===o?'selected':''}>${o}</option>`).join('')}
+        </select>
+      </div>`;
+  }
+
+  function sectionHeader(title, description) {
+    return `<div class="mb-6 mt-8 first:mt-0"><h3 class="text-lg font-bold text-atlas-dark border-b-2 border-atlas-blue pb-2 mb-1">${title}</h3>${description ? `<p class="text-sm text-atlas-gray">${description}</p>` : ''}</div>`;
+  }
+
+  // ===== MODULE RENDERERS =====
+  function renderHAPI() {
+    return `
+      <h2 class="text-2xl font-bold text-atlas-dark mb-6">HAPI Prevention Program Assessment</h2>
+
+      ${sectionHeader('1. Policy & Governance', 'Evaluate the hospital\'s written policies, committee structure, and leadership support for pressure injury prevention.')}
+      ${ratingField('hapi','policy','writtenPolicy','Written HAPI Prevention Policy','Is there a current, comprehensive written policy for pressure injury prevention?')}
+      ${ratingField('hapi','policy','committee','Wound Care / PI Committee','Is there an active committee that meets regularly (quarterly minimum)?')}
+      ${ratingField('hapi','policy','leadershipSupport','Executive / CNO Sponsorship','Does the C-suite actively support and fund PI prevention initiatives?')}
+      ${ratingField('hapi','policy','reportingStructure','Reporting to Quality / Board','Are PI rates reported to hospital quality committee and/or board?')}
+      ${textareaField('hapi','policy','policyNotes','Policy Notes','Document specific policy gaps, outdated sections, or missing elements...')}
+
+      ${sectionHeader('2. Risk Assessment', 'How does the hospital identify patients at risk for pressure injuries?')}
+      ${selectField('hapi','assessment','tool','Primary Assessment Tool Used', ['Braden Scale','Norton Scale','Waterlow Scale','JHFRAT','Custom Tool','None'])}
+      ${ratingField('hapi','assessment','admissionAssessment','Assessment on Admission','Is every patient assessed for PI risk within 8 hours of admission?')}
+      ${ratingField('hapi','assessment','reassessment','Ongoing Reassessment','Are patients reassessed at regular intervals (shift change, status change)?')}
+      ${ratingField('hapi','assessment','accuracy','Staff Assessment Accuracy','Based on interviews, do staff correctly identify high-risk patients?')}
+      ${ratingField('hapi','assessment','documentation','Documentation Quality','Is risk assessment consistently documented in the EHR?')}
+      ${textareaField('hapi','assessment','assessmentNotes','Assessment Notes','Note observed gaps in risk identification...')}
+
+      ${sectionHeader('3. Prevention Interventions', 'Evaluate turning protocols, skin care, nutrition, and surface selection.')}
+      ${ratingField('hapi','prevention','turningProtocol','Q2h Turning Protocol','Is there a written turning protocol? Is it followed?')}
+      ${ratingField('hapi','prevention','turningCompliance','Observed Turning Compliance','Based on direct observation, are patients being turned on schedule?')}
+      ${ratingField('hapi','prevention','skinInspection','Skin Inspection Practices','Are head-to-toe skin assessments performed daily for at-risk patients?')}
+      ${ratingField('hapi','prevention','moistureManagement','Moisture / Incontinence Management','Are incontinence protocols in place? Barrier cream, frequent changes?')}
+      ${ratingField('hapi','prevention','nutritionScreening','Nutrition Screening & Intervention','Are at-risk patients screened for malnutrition? Dietitian consulted?')}
+      ${ratingField('hapi','prevention','surfaceSelection','Support Surface Selection','Are appropriate pressure-redistribution surfaces used for high-risk patients?')}
+      ${ratingField('hapi','prevention','heelOffloading','Heel Offloading','Are heels elevated off the bed surface for immobile patients?')}
+      ${textareaField('hapi','prevention','preventionNotes','Prevention Notes','Document specific observations about turning practices, equipment gaps...')}
+
+      ${sectionHeader('4. Monitoring & Technology', 'What systems track compliance and outcomes?')}
+      ${ratingField('hapi','monitoring','turningMonitor','Turn Monitoring Technology','Is there technology tracking turn frequency and compliance (e.g., sensors, Leaf)?')}
+      ${ratingField('hapi','monitoring','semScanning','SEM / Sub-Epidermal Scanning','Is sub-epidermal moisture scanning used for early detection?')}
+      ${ratingField('hapi','monitoring','dashboards','Real-Time Dashboards','Can charge nurses see unit-level PI compliance in real time?')}
+      ${ratingField('hapi','monitoring','incidentTracking','Incident Tracking & Root Cause','Are all PIs tracked with root cause analysis performed?')}
+      ${textareaField('hapi','monitoring','monitoringNotes','Monitoring Notes','Note any technology in use and observed effectiveness...')}
+
+      ${sectionHeader('5. Education & Training', 'Staff competency and awareness.')}
+      ${ratingField('hapi','education','annualTraining','Annual PI Prevention Training','Do all clinical staff receive annual PI prevention education?')}
+      ${ratingField('hapi','education','newHireTraining','New Hire Orientation Includes PI','Is PI prevention covered in new employee orientation?')}
+      ${ratingField('hapi','education','patientEducation','Patient & Family Education','Are patients and families educated about PI risk and prevention?')}
+      ${ratingField('hapi','education','wocnAccess','Wound Care Specialist (WOCN) Access','Is a certified wound care nurse available for consultation?')}
+      ${textareaField('hapi','education','educationNotes','Education Notes','Note staff knowledge gaps observed during interviews...')}
+
+      ${sectionHeader('6. Staffing & Resources', 'Dedicated resources for PI prevention.')}
+      ${ratingField('hapi','staffing','dedicatedStaff','Dedicated PI Prevention Staff','Are there dedicated mobility technicians or wound care champions on each unit?')}
+      ${ratingField('hapi','staffing','nursePatientRatio','Nurse-to-Patient Ratios','Are ratios adequate to support Q2h turning for high-risk patients?')}
+      ${ratingField('hapi','staffing','nightShiftCoverage','Night Shift Coverage','Is turning compliance maintained during night shifts?')}
+      ${textareaField('hapi','staffing','staffingNotes','Staffing Notes','Note staffing challenges that affect PI prevention...')}
+
+      ${sectionHeader('7. Outcome Data', 'Current HAPI rates and trends.')}
+      ${numberField('hapi','data','hapiRate','Current HAPI Rate (per 1,000 patient days)','e.g., 2.5')}
+      ${numberField('hapi','data','hapiCount12mo','Total HAPIs in Last 12 Months','e.g., 45')}
+      ${numberField('hapi','data','stage3_4Count','Stage 3/4 HAPIs in Last 12 Months','e.g., 8')}
+      ${numberField('hapi','data','hapiCostPerEvent','Avg Cost per HAPI Event ($)','e.g., 43180')}
+      ${selectField('hapi','data','trend','12-Month Trend', ['Improving','Stable','Worsening','Unknown'])}
+      ${textareaField('hapi','data','dataNotes','Data Notes','Note data quality issues, sources, or gaps...')}
+    `;
+  }
+
+  function renderFalls() {
+    return `
+      <h2 class="text-2xl font-bold text-atlas-dark mb-6">Falls Prevention Program Assessment</h2>
+
+      ${sectionHeader('1. Falls Committee & Governance', 'Structure and effectiveness of the falls prevention program.')}
+      ${ratingField('falls','policy','committee','Active Falls Committee','Is there a multidisciplinary falls committee that meets regularly?')}
+      ${ratingField('falls','policy','writtenPolicy','Written Falls Prevention Policy','Is there a current, comprehensive falls prevention policy?')}
+      ${ratingField('falls','policy','postFallProtocol','Post-Fall Protocol','Is there a structured post-fall huddle or root cause analysis process?')}
+      ${ratingField('falls','policy','leadershipSupport','Leadership Support & Accountability','Does leadership review fall data and hold units accountable?')}
+      ${textareaField('falls','policy','policyNotes','Governance Notes','Committee frequency, membership, gaps...')}
+
+      ${sectionHeader('2. Risk Assessment', 'How are fall-risk patients identified?')}
+      ${selectField('falls','assessment','tool','Primary Fall Risk Tool', ['Morse Fall Scale','JHFRAT','Hendrich II','Schmid','Custom Tool','None'])}
+      ${ratingField('falls','assessment','admissionAssessment','Assessment on Admission','Is every patient assessed for fall risk on admission?')}
+      ${ratingField('falls','assessment','reassessment','Reassessment Protocol','Is fall risk reassessed after falls, transfers, medication changes, status changes?')}
+      ${ratingField('falls','assessment','accuracy','Staff Identification Accuracy','Can staff correctly identify their high-risk patients during interviews?')}
+      ${ratingField('falls','assessment','communication','Risk Communication','Is fall risk communicated via wristbands, door signs, whiteboards, huddles?')}
+      ${textareaField('falls','assessment','assessmentNotes','Assessment Notes','Observed gaps in fall risk identification...')}
+
+      ${sectionHeader('3. Prevention Interventions', 'Active fall prevention measures.')}
+      ${ratingField('falls','prevention','toiletingRounds','Scheduled Toileting Rounds','Are Q2h toileting rounds in place for high-risk patients?')}
+      ${ratingField('falls','prevention','hourlyRounding','Purposeful Hourly Rounding','Is intentional rounding performed with 4 Ps (pain, position, potty, possessions)?')}
+      ${ratingField('falls','prevention','bedAlarms','Bed/Chair Alarm Usage','Are alarms used appropriately (not over-relied upon)?')}
+      ${ratingField('falls','prevention','medicationReview','Medication Review for Fall Risk','Are high-risk medications (sedatives, diuretics, opioids) timed appropriately?')}
+      ${ratingField('falls','prevention','environmentalSafety','Environmental Safety','Non-slip floors, grab bars, adequate lighting, clear pathways, low beds?')}
+      ${ratingField('falls','prevention','assistedAmbulation','Assisted Ambulation Program','Is there a "no one walks alone" or similar assisted walking program?')}
+      ${ratingField('falls','prevention','videoMonitoring','Video / Virtual Sitter Program','Is video monitoring or virtual sitting used for high-risk patients?')}
+      ${textareaField('falls','prevention','preventionNotes','Prevention Notes','Specific observations from unit walkthrough...')}
+
+      ${sectionHeader('4. Education & Culture', 'Staff and patient engagement.')}
+      ${ratingField('falls','education','staffTraining','Staff Falls Prevention Training','Annual training on fall prevention for all clinical staff?')}
+      ${ratingField('falls','education','patientEducation','Patient & Family Education','Are patients and families educated about fall risk at admission?')}
+      ${ratingField('falls','education','cultureOfSafety','Unit Culture of Safety','Do staff view falls as preventable vs. inevitable? Blame-free reporting?')}
+      ${textareaField('falls','education','educationNotes','Education Notes','Staff attitudes and knowledge gaps observed...')}
+
+      ${sectionHeader('5. Outcome Data', 'Current fall rates and trends.')}
+      ${numberField('falls','data','fallRate','Fall Rate (per 1,000 patient days)','e.g., 3.5')}
+      ${numberField('falls','data','fallCount12mo','Total Falls in Last 12 Months','e.g., 120')}
+      ${numberField('falls','data','fallsWithInjury','Falls with Injury in Last 12 Months','e.g., 35')}
+      ${numberField('falls','data','seriousInjuries','Serious Fall Injuries (fractures, TBI)','e.g., 8')}
+      ${numberField('falls','data','costPerFall','Avg Cost per Fall Event ($)','e.g., 14000')}
+      ${selectField('falls','data','trend','12-Month Trend', ['Improving','Stable','Worsening','Unknown'])}
+      ${textareaField('falls','data','dataNotes','Data Notes','Data quality, sources, reporting gaps...')}
+    `;
+  }
+
+  function renderMobility() {
+    return `
+      <h2 class="text-2xl font-bold text-atlas-dark mb-6">Early Mobility Program Assessment</h2>
+
+      ${sectionHeader('1. Program Structure', 'Does an early mobility program exist and how is it structured?')}
+      ${ratingField('mobility','policy','programExists','Formal Early Mobility Program','Is there a structured early/progressive mobility program?')}
+      ${ratingField('mobility','policy','writtenProtocol','Written Mobility Protocol','Are there written progressive mobility protocols by unit type (ICU, Med-Surg)?')}
+      ${ratingField('mobility','policy','mobilityGoals','Mobility Goals in Care Plans','Are individualized mobility goals set for each patient?')}
+      ${ratingField('mobility','policy','ptIntegration','PT/OT Integration','Are physical and occupational therapy integrated into the mobility program?')}
+      ${ratingField('mobility','policy','mobilityTracking','Mobility Level Tracking','Is patient mobility level tracked and documented (e.g., AM-PAC, Johns Hopkins)?')}
+      ${textareaField('mobility','policy','policyNotes','Program Notes','Program maturity, history, recent changes...')}
+
+      ${sectionHeader('2. Clinical Protocols', 'Assess the quality and consistency of mobility protocols.')}
+      ${ratingField('mobility','protocols','icuMobility','ICU Early Mobilization','Are intubated/critical patients mobilized when safe (dangling, chair, standing)?')}
+      ${ratingField('mobility','protocols','sedationVacation','Sedation Vacation / ABCDEF Bundle','Is the ABCDEF bundle followed? Are sedation holidays used to enable mobility?')}
+      ${ratingField('mobility','protocols','progressiveLevels','Progressive Mobility Levels','Are there defined levels (bed mobility → dangle → stand → transfer → ambulate)?')}
+      ${ratingField('mobility','protocols','contraindications','Clear Contraindication Criteria','Are mobility contraindications clearly defined and not over-applied?')}
+      ${ratingField('mobility','protocols','ambulation','Daily Ambulation for Med-Surg','Are med-surg patients ambulated at least 3x daily when appropriate?')}
+      ${textareaField('mobility','protocols','protocolNotes','Protocol Notes','Observed practices vs. written protocols...')}
+
+      ${sectionHeader('3. Staffing & Support', 'Who delivers mobility support?')}
+      ${ratingField('mobility','staffing','dedicatedMobilityStaff','Dedicated Mobility Technicians / Coaches','Are there staff specifically assigned to assist with patient mobility?')}
+      ${ratingField('mobility','staffing','nurseCapacity','Nursing Time for Mobility','Do nurses have adequate time to assist with patient mobility?')}
+      ${ratingField('mobility','staffing','equipmentTraining','Staff Training on Mobility Equipment','Are staff trained and confident using lifts, walkers, gait belts?')}
+      ${ratingField('mobility','staffing','nightShiftMobility','Night Shift Mobility Support','Is mobility support maintained during night shifts?')}
+      ${textareaField('mobility','staffing','staffingNotes','Staffing Notes','Staffing gaps, workload observations...')}
+
+      ${sectionHeader('4. Outcome Data', 'Mobility metrics and LOS impact.')}
+      ${numberField('mobility','data','avgLOS','Average Length of Stay (days)','e.g., 4.5')}
+      ${numberField('mobility','data','icuAvgLOS','ICU Average Length of Stay (days)','e.g., 6.2')}
+      ${numberField('mobility','data','readmitRate','30-Day Readmission Rate (%)','e.g., 12')}
+      ${numberField('mobility','data','patientsAmbulated','% Patients Ambulated Daily','e.g., 45')}
+      ${selectField('mobility','data','losTrend','LOS Trend (12 months)', ['Improving','Stable','Worsening','Unknown'])}
+      ${textareaField('mobility','data','dataNotes','Data Notes','Observed mobility levels, patient engagement...')}
+    `;
+  }
+
+  function renderEquipment() {
+    return `
+      <h2 class="text-2xl font-bold text-atlas-dark mb-6">Equipment Inventory Assessment</h2>
+
+      ${sectionHeader('1. Ceiling Lifts', 'Fixed overhead lift systems.')}
+      ${numberField('equipment','ceilingLifts','totalInstalled','Total Ceiling Lifts Installed','e.g., 24')}
+      ${numberField('equipment','ceilingLifts','operational','Currently Operational','e.g., 20')}
+      ${numberField('equipment','ceilingLifts','roomCoverage','% of Patient Rooms with Ceiling Lifts','e.g., 30')}
+      ${ratingField('equipment','ceilingLifts','condition','Overall Condition','Are ceiling lifts well-maintained and functional?')}
+      ${ratingField('equipment','ceilingLifts','utilization','Utilization Rate','Are installed ceiling lifts actually being used by staff?')}
+      ${textareaField('equipment','ceilingLifts','notes','Ceiling Lift Notes','Brands, models, maintenance issues, locations...')}
+
+      ${sectionHeader('2. Floor Lifts', 'Portable/mobile floor-based lifts.')}
+      ${numberField('equipment','floorLifts','total','Total Floor Lifts','e.g., 12')}
+      ${numberField('equipment','floorLifts','operational','Currently Operational','e.g., 10')}
+      ${ratingField('equipment','floorLifts','condition','Overall Condition','Are floor lifts charged, clean, and functional?')}
+      ${ratingField('equipment','floorLifts','accessibility','Accessibility / Location','Are floor lifts stored where staff can quickly access them?')}
+      ${ratingField('equipment','floorLifts','utilization','Utilization Rate','Are staff using floor lifts for appropriate transfers?')}
+      ${textareaField('equipment','floorLifts','notes','Floor Lift Notes','Brands, ages, battery issues, storage locations...')}
+
+      ${sectionHeader('3. Sit-to-Stand Lifts', 'Devices assisting patients from seated to standing.')}
+      ${numberField('equipment','sitToStand','total','Total Sit-to-Stand Devices','e.g., 8')}
+      ${numberField('equipment','sitToStand','operational','Currently Operational','e.g., 7')}
+      ${ratingField('equipment','sitToStand','condition','Overall Condition','Functional, clean, batteries charged?')}
+      ${ratingField('equipment','sitToStand','utilization','Utilization Rate','Used appropriately for partial-weight-bearing patients?')}
+      ${textareaField('equipment','sitToStand','notes','Sit-to-Stand Notes','Brands, ages, issues...')}
+
+      ${sectionHeader('4. Lateral Transfer Equipment', 'Devices for horizontal patient transfers (bed to stretcher, etc.).')}
+      ${numberField('equipment','lateralTransfer','total','Total Lateral Transfer Devices','e.g., 6')}
+      ${selectField('equipment','lateralTransfer','types','Types Available', ['Air-Assisted (AirPal)','Slide Sheets','Transfer Boards','Roller Devices','Multiple Types','None'])}
+      ${ratingField('equipment','lateralTransfer','condition','Overall Condition','Functional and available?')}
+      ${ratingField('equipment','lateralTransfer','utilization','Utilization Rate','Used for all lateral transfers or manual lifting still common?')}
+      ${textareaField('equipment','lateralTransfer','notes','Lateral Transfer Notes','Types, conditions, gaps...')}
+
+      ${sectionHeader('5. Slings & Accessories', 'Patient-specific slings, gait belts, and accessories.')}
+      ${ratingField('equipment','slings','availability','Sling Availability','Are appropriate size slings available when needed?')}
+      ${ratingField('equipment','slings','sizing','Size Range Coverage','Are all sizes stocked (XS through bariatric)?')}
+      ${ratingField('equipment','slings','condition','Sling Condition','Are slings clean, undamaged, and within service life?')}
+      ${ratingField('equipment','slings','patientSpecific','Patient-Specific Slings','Are slings assigned to individual patients (infection control)?')}
+      ${ratingField('equipment','slings','laundry','Laundry / Cleaning Process','Is there a reliable sling cleaning/laundry process?')}
+      ${textareaField('equipment','slings','notes','Slings Notes','Brands, gaps in sizing, storage issues...')}
+
+      ${sectionHeader('6. Therapeutic Surfaces', 'Pressure redistribution mattresses and overlays.')}
+      ${numberField('equipment','surfaces','standardMattresses','Standard Hospital Mattresses','Total count')}
+      ${numberField('equipment','surfaces','pressureRedist','Pressure Redistribution Surfaces','Specialty mattresses/overlays in use')}
+      ${ratingField('equipment','surfaces','condition','Surface Condition','Are mattresses within useful life? Bottoming out?')}
+      ${ratingField('equipment','surfaces','selectionProcess','Surface Selection Process','Is there a protocol matching surface type to patient risk level?')}
+      ${textareaField('equipment','surfaces','notes','Surface Notes','Ages, brands, replacement needs...')}
+
+      ${sectionHeader('7. Overall Equipment Assessment')}
+      ${ratingField('equipment','other','maintenanceProgram','Preventive Maintenance Program','Is there a scheduled PM program for all patient handling equipment?')}
+      ${ratingField('equipment','other','staffTraining','Equipment Training','Are staff trained and competent on all available equipment?')}
+      ${ratingField('equipment','other','equipmentRatio','Equipment-to-Bed Ratio','Is there sufficient equipment relative to bed count and acuity?')}
+      ${textareaField('equipment','other','notes','Overall Equipment Notes','Summary of equipment gaps, priorities, recommendations...')}
+    `;
+  }
+
+  function renderWorkforce() {
+    return `
+      <h2 class="text-2xl font-bold text-atlas-dark mb-6">Workforce Injuries & Workers' Compensation</h2>
+
+      ${sectionHeader('1. Workers\' Compensation Claims Data', 'Historical claims data for patient handling injuries.')}
+      ${numberField('workforce','claims','totalClaims12mo','Total Workers\' Comp Claims (12 months)','All causes')}
+      ${numberField('workforce','claims','patientHandlingClaims','Patient Handling Claims (12 months)','Lifting, turning, transferring injuries')}
+      ${numberField('workforce','claims','totalClaimCost','Total Claim Costs ($) (12 months)','e.g., 850000')}
+      ${numberField('workforce','claims','patientHandlingCost','Patient Handling Claim Costs ($)','e.g., 425000')}
+      ${numberField('workforce','claims','avgCostPerClaim','Avg Cost per Patient Handling Claim ($)','e.g., 15600')}
+      ${textareaField('workforce','claims','claimsNotes','Claims Notes','Trends, top claim types, high-cost incidents...')}
+
+      ${sectionHeader('2. Injury Data', 'Lost time, restricted duty, and OSHA recordables.')}
+      ${numberField('workforce','injuries','oshaRecordables','OSHA Recordable Injuries (12 months)','Patient handling related')}
+      ${numberField('workforce','injuries','lostWorkDays','Lost Work Days (12 months)','Days completely missed')}
+      ${numberField('workforce','injuries','restrictedDays','Restricted/Modified Duty Days (12 months)','Days on light duty')}
+      ${numberField('workforce','injuries','incidenceRate','Injury Incidence Rate (per 100 FTE)','e.g., 6.8')}
+      ${selectField('workforce','injuries','trend','Injury Trend (12 months)', ['Improving','Stable','Worsening','Unknown'])}
+      ${textareaField('workforce','injuries','injuryNotes','Injury Notes','Body parts affected, mechanism of injury, unit patterns...')}
+
+      ${sectionHeader('3. Cost Analysis', 'Direct and indirect costs of workforce injuries.')}
+      ${numberField('workforce','costs','directCosts','Direct Injury Costs ($) (12 months)','Medical + indemnity')}
+      ${numberField('workforce','costs','overtimeCosts','Overtime Costs Due to Injuries ($)','Covering for injured staff')}
+      ${numberField('workforce','costs','agencyCosts','Agency / Travel Nurse Costs ($)','Temporary staffing to fill gaps')}
+      ${numberField('workforce','costs','turnoverCost','Estimated Injury-Related Turnover Cost ($)','Nurses who left due to injury')}
+      ${numberField('workforce','costs','nursesLost','Nurses Lost to Injury (12 months)','Resigned or terminated due to injury')}
+      ${textareaField('workforce','costs','costNotes','Cost Notes','Cost trends, budget impact, insurance premiums...')}
+
+      ${sectionHeader('4. Current Safety Programs', 'Evaluate existing injury prevention efforts.')}
+      ${ratingField('workforce','programs','sphmpolicy','SPHM Policy Exists','Is there a written Safe Patient Handling & Mobility policy?')}
+      ${ratingField('workforce','programs','liftEquipmentPolicy','Mandatory Lift Equipment Policy','Is mechanical lift use mandatory (not optional) for patient handling?')}
+      ${ratingField('workforce','programs','injuryReporting','Injury Reporting Culture','Do staff report injuries and near-misses without fear of blame?')}
+      ${ratingField('workforce','programs','returnToWork','Return-to-Work Program','Is there a structured RTW program for injured workers?')}
+      ${ratingField('workforce','programs','afterActionReview','After-Action Injury Review','Is every patient handling injury reviewed to identify root cause?')}
+      ${ratingField('workforce','programs','ergonomicAssessment','Ergonomic / Risk Assessment','Are unit-level ergonomic risk assessments performed?')}
+      ${textareaField('workforce','programs','programNotes','Program Notes','Strengths, gaps, staff perceptions of safety culture...')}
+    `;
+  }
+
+  function renderFinancial() {
+    // Auto-calculate from entered data
+    const beds = Number(state.totalBeds) || 300;
+    const occupancy = (Number(state.avgOccupancy) || 75) / 100;
+    const occupiedBedDays = beds * occupancy * 365;
+    const avgLOS = Number(state.mobility?.data?.avgLOS) || 4.5;
+    const annualPatients = Math.round(occupiedBedDays / avgLOS);
+
+    // HAPI costs
+    const hapiCount = Number(state.hapi?.data?.hapiCount12mo) || Math.round(annualPatients * 0.05);
+    const hapiCost = Number(state.hapi?.data?.hapiCostPerEvent) || 43180;
+    const totalHapiCost = hapiCount * hapiCost;
+    const hapiSavings77 = Math.round(totalHapiCost * 0.77);
+    const hapiSavings50 = Math.round(totalHapiCost * 0.50);
+
+    // Falls costs
+    const fallCount = Number(state.falls?.data?.fallCount12mo) || Math.round(occupiedBedDays * 4 / 1000);
+    const fallCost = Number(state.falls?.data?.costPerFall) || 14000;
+    const totalFallCost = fallCount * fallCost;
+    const fallSavings53 = Math.round(totalFallCost * 0.53);
+    const fallSavings35 = Math.round(totalFallCost * 0.35);
+
+    // Workers comp
+    const wcCost = Number(state.workforce?.claims?.patientHandlingCost) || Math.round(beds * 4300);
+    const wcSavings92 = Math.round(wcCost * 0.92);
+    const wcSavings60 = Math.round(wcCost * 0.60);
+
+    // LOS impact
+    const losReduction = 0.5; // days
+    const costPerDay = 2200;
+    const losSavings = Math.round(annualPatients * losReduction * costPerDay * 0.20);
+
+    // Totals
+    const totalCurrentCost = totalHapiCost + totalFallCost + wcCost;
+    const totalSavingsAggressive = hapiSavings77 + fallSavings53 + wcSavings92 + losSavings;
+    const totalSavingsConservative = hapiSavings50 + fallSavings35 + wcSavings60 + Math.round(losSavings * 0.5);
+    const programInvestment = Math.round(beds * 5000);
+    const netROIAggressive = totalSavingsAggressive - programInvestment;
+    const netROIConservative = totalSavingsConservative - programInvestment;
+
+    return `
+      <h2 class="text-2xl font-bold text-atlas-dark mb-6">Financial Impact Analysis</h2>
+      <p class="text-sm text-atlas-gray mb-6">Auto-calculated from your assessment data. Edit inputs in other modules to update these figures.</p>
+
+      ${sectionHeader('Hospital Profile')}
+      <div class="grid grid-cols-4 gap-4 mb-8">
+        <div class="bg-white rounded-xl p-4 text-center shadow">
+          <p class="text-xs text-atlas-gray">Licensed Beds</p>
+          <p class="text-2xl font-bold text-atlas-dark">${beds}</p>
+        </div>
+        <div class="bg-white rounded-xl p-4 text-center shadow">
+          <p class="text-xs text-atlas-gray">Occupancy</p>
+          <p class="text-2xl font-bold text-atlas-dark">${Math.round(occupancy*100)}%</p>
+        </div>
+        <div class="bg-white rounded-xl p-4 text-center shadow">
+          <p class="text-xs text-atlas-gray">Occupied Bed-Days/Year</p>
+          <p class="text-2xl font-bold text-atlas-dark">${occupiedBedDays.toLocaleString()}</p>
+        </div>
+        <div class="bg-white rounded-xl p-4 text-center shadow">
+          <p class="text-xs text-atlas-gray">Annual Patients</p>
+          <p class="text-2xl font-bold text-atlas-dark">${annualPatients.toLocaleString()}</p>
+        </div>
+      </div>
+
+      ${sectionHeader('Current Annual Cost of Preventable Events')}
+      <div class="bg-red-50 border border-red-200 rounded-xl p-6 mb-8">
+        <div class="grid grid-cols-3 gap-6 mb-4">
+          <div>
+            <p class="text-sm text-red-700 font-medium">Pressure Injuries</p>
+            <p class="text-sm text-atlas-gray">${hapiCount} HAPIs × ${fmt.format(hapiCost)}</p>
+            <p class="text-2xl font-bold text-red-600">${fmt.format(totalHapiCost)}</p>
+          </div>
+          <div>
+            <p class="text-sm text-red-700 font-medium">Patient Falls</p>
+            <p class="text-sm text-atlas-gray">${fallCount} falls × ${fmt.format(fallCost)}</p>
+            <p class="text-2xl font-bold text-red-600">${fmt.format(totalFallCost)}</p>
+          </div>
+          <div>
+            <p class="text-sm text-red-700 font-medium">Workers' Comp (Patient Handling)</p>
+            <p class="text-sm text-atlas-gray">Direct + indirect costs</p>
+            <p class="text-2xl font-bold text-red-600">${fmt.format(wcCost)}</p>
+          </div>
+        </div>
+        <div class="border-t border-red-200 pt-4 flex justify-between items-center">
+          <span class="text-lg font-bold text-red-700">Total Annual Preventable Cost</span>
+          <span class="text-3xl font-bold text-red-700">${fmt.format(totalCurrentCost)}</span>
+        </div>
+      </div>
+
+      ${sectionHeader('Projected Savings with Atlas Mobility Program')}
+      <div class="grid grid-cols-2 gap-6 mb-8">
+        <div class="bg-green-50 border border-green-200 rounded-xl p-6">
+          <h4 class="text-sm font-bold text-green-800 mb-4 uppercase tracking-wide">Conservative Estimate</h4>
+          <div class="space-y-3">
+            <div class="flex justify-between text-sm"><span class="text-atlas-text">HAPI Reduction (50%)</span><span class="font-semibold text-green-700">${fmt.format(hapiSavings50)}</span></div>
+            <div class="flex justify-between text-sm"><span class="text-atlas-text">Falls Reduction (35%)</span><span class="font-semibold text-green-700">${fmt.format(fallSavings35)}</span></div>
+            <div class="flex justify-between text-sm"><span class="text-atlas-text">Workers' Comp (60%)</span><span class="font-semibold text-green-700">${fmt.format(wcSavings60)}</span></div>
+            <div class="flex justify-between text-sm"><span class="text-atlas-text">LOS Reduction</span><span class="font-semibold text-green-700">${fmt.format(Math.round(losSavings*0.5))}</span></div>
+            <div class="border-t border-green-200 pt-3 flex justify-between"><span class="font-bold">Gross Savings</span><span class="font-bold text-green-700">${fmt.format(totalSavingsConservative)}</span></div>
+            <div class="flex justify-between text-sm"><span class="text-atlas-text">Program Investment</span><span class="font-semibold text-atlas-blue">(${fmt.format(programInvestment)})</span></div>
+            <div class="border-t border-green-300 pt-3 flex justify-between"><span class="text-lg font-bold text-green-800">Net Annual ROI</span><span class="text-lg font-bold text-green-800">${fmt.format(netROIConservative)}</span></div>
+          </div>
+        </div>
+
+        <div class="bg-green-50 border border-green-200 rounded-xl p-6">
+          <h4 class="text-sm font-bold text-green-800 mb-4 uppercase tracking-wide">Aggressive Estimate</h4>
+          <div class="space-y-3">
+            <div class="flex justify-between text-sm"><span class="text-atlas-text">HAPI Reduction (77%)</span><span class="font-semibold text-green-700">${fmt.format(hapiSavings77)}</span></div>
+            <div class="flex justify-between text-sm"><span class="text-atlas-text">Falls Reduction (53%)</span><span class="font-semibold text-green-700">${fmt.format(fallSavings53)}</span></div>
+            <div class="flex justify-between text-sm"><span class="text-atlas-text">Workers' Comp (92%)</span><span class="font-semibold text-green-700">${fmt.format(wcSavings92)}</span></div>
+            <div class="flex justify-between text-sm"><span class="text-atlas-text">LOS Reduction</span><span class="font-semibold text-green-700">${fmt.format(losSavings)}</span></div>
+            <div class="border-t border-green-200 pt-3 flex justify-between"><span class="font-bold">Gross Savings</span><span class="font-bold text-green-700">${fmt.format(totalSavingsAggressive)}</span></div>
+            <div class="flex justify-between text-sm"><span class="text-atlas-text">Program Investment</span><span class="font-semibold text-atlas-blue">(${fmt.format(programInvestment)})</span></div>
+            <div class="border-t border-green-300 pt-3 flex justify-between"><span class="text-lg font-bold text-green-800">Net Annual ROI</span><span class="text-lg font-bold text-green-800">${fmt.format(netROIAggressive)}</span></div>
+          </div>
+        </div>
+      </div>
+
+      ${sectionHeader('5-Year Cumulative Impact')}
+      <div class="bg-atlas-dark rounded-xl p-6 text-white grid grid-cols-3 gap-6 text-center mb-8">
+        <div>
+          <p class="text-sm text-blue-300">Conservative 5-Year Savings</p>
+          <p class="text-3xl font-bold">${fmt.format(netROIConservative * 5)}</p>
+        </div>
+        <div>
+          <p class="text-sm text-blue-300">Aggressive 5-Year Savings</p>
+          <p class="text-3xl font-bold">${fmt.format(netROIAggressive * 5)}</p>
+        </div>
+        <div>
+          <p class="text-sm text-blue-300">Payback Period</p>
+          <p class="text-3xl font-bold">${netROIConservative > 0 ? '< 1 Year' : Math.ceil(programInvestment / totalSavingsConservative) + ' Years'}</p>
+        </div>
+      </div>
+
+      <p class="text-xs text-atlas-gray">Reduction percentages based on documented Atlas Mobility client outcomes and peer-reviewed research. Conservative estimates use lower-bound published results. Aggressive estimates use best documented outcomes (Stanford, Tampa General, Kaleida Health). LOS reduction estimated at 0.5 days per patient with 20% attribution to mobility program. Program investment estimated at $5,000 per bed (includes staffing, equipment, and technology). Actual program pricing will be customized based on assessment findings.</p>
+    `;
+  }
+
+  // ===== MODULE SWITCHING =====
+  function switchModule(mod) {
+    state.currentModule = mod;
+    saveState();
+    document.querySelectorAll('aside nav button').forEach(b => b.classList.remove('tab-active'));
+    const navBtn = document.getElementById('nav-' + mod);
+    if (navBtn) navBtn.classList.add('tab-active');
+    renderModule(mod);
+  }
+
+  function renderModule(mod) {
+    const main = document.getElementById('main-content');
+    switch(mod) {
+      case 'hapi': main.innerHTML = renderHAPI(); break;
+      case 'falls': main.innerHTML = renderFalls(); break;
+      case 'mobility': main.innerHTML = renderMobility(); break;
+      case 'equipment': main.innerHTML = renderEquipment(); break;
+      case 'workforce': main.innerHTML = renderWorkforce(); break;
+      case 'financial': main.innerHTML = renderFinancial(); break;
+    }
+    updateProgress();
+  }
+
+  // ===== EXPORT / IMPORT =====
+  function exportJSON() {
+    const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `atlas-assessment-${state.hospitalName || 'unnamed'}-${state.assessmentDate || 'draft'}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  function importJSON() { document.getElementById('import-file').click(); }
+
+  function handleImport(event) {
+    const file = event.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      try {
+        state = { ...defaultState(), ...JSON.parse(e.target.result) };
+        saveState();
+        initApp();
+        alert('Assessment data imported successfully.');
+      } catch(err) { alert('Error importing file: ' + err.message); }
+    };
+    reader.readAsText(file);
+  }
+
+  // ===== REPORT GENERATION =====
+  function generateReport() {
+    const beds = Number(state.totalBeds) || 300;
+    const occupancy = (Number(state.avgOccupancy) || 75) / 100;
+    const occupiedBedDays = beds * occupancy * 365;
+    const avgLOS = Number(state.mobility?.data?.avgLOS) || 4.5;
+    const annualPatients = Math.round(occupiedBedDays / avgLOS);
+
+    const hapiCount = Number(state.hapi?.data?.hapiCount12mo) || Math.round(annualPatients * 0.05);
+    const hapiCost = Number(state.hapi?.data?.hapiCostPerEvent) || 43180;
+    const fallCount = Number(state.falls?.data?.fallCount12mo) || Math.round(occupiedBedDays * 4 / 1000);
+    const fallCost = Number(state.falls?.data?.costPerFall) || 14000;
+    const wcCost = Number(state.workforce?.claims?.patientHandlingCost) || Math.round(beds * 4300);
+    const totalCurrentCost = (hapiCount * hapiCost) + (fallCount * fallCost) + wcCost;
+
+    const hapiScore = scoreForModule('hapi');
+    const fallsScore = scoreForModule('falls');
+    const mobilityScore = scoreForModule('mobility');
+    const equipmentScore = scoreForModule('equipment');
+    const workforceScore = scoreForModule('workforce');
+
+    function gradeLabel(s) {
+      if (s === null) return 'Not Assessed';
+      s = Number(s);
+      if (s >= 4.0) return 'Strong';
+      if (s >= 3.0) return 'Adequate';
+      if (s >= 2.0) return 'Needs Improvement';
+      return 'Critical Gap';
+    }
+
+    function gradeColor(s) {
+      if (s === null) return '#667085';
+      s = Number(s);
+      if (s >= 4.0) return '#059669';
+      if (s >= 3.0) return '#D97706';
+      if (s >= 2.0) return '#EA580C';
+      return '#DC2626';
+    }
+
+    const reportHTML = `
+      <div style="font-family: system-ui, sans-serif; max-width: 900px; margin: 0 auto; padding: 40px; color: #344054;">
+        <div style="text-align: center; margin-bottom: 40px; border-bottom: 3px solid #0033C1; padding-bottom: 20px;">
+          <h1 style="font-size: 28px; color: #071B4E; margin: 0;">ATLAS MOBILITY</h1>
+          <h2 style="font-size: 20px; color: #0033C1; margin: 5px 0;">Hospital Assessment Report</h2>
+          <p style="color: #667085; font-size: 14px;">${state.hospitalName || 'Hospital Name'} | ${state.assessmentDate || 'Date'} | Assessor: ${state.assessorName || 'Name'}</p>
+        </div>
+
+        <div style="background: #071B4E; color: white; padding: 30px; border-radius: 12px; margin-bottom: 30px;">
+          <h3 style="margin: 0 0 15px 0; font-size: 18px;">Executive Summary</h3>
+          <p style="font-size: 14px; line-height: 1.6; margin: 0 0 20px 0;">
+            This assessment evaluated ${state.hospitalName || 'the facility'} (${beds} beds, ${Math.round(occupancy*100)}% occupancy) across five domains:
+            pressure injury prevention, falls prevention, early mobility, equipment readiness, and workforce safety.
+            The estimated annual cost of preventable events is <strong>${fmt.format(totalCurrentCost)}</strong>.
+          </p>
+          <div style="display: grid; grid-template-columns: repeat(5, 1fr); gap: 15px; text-align: center;">
+            ${[
+              ['HAPI Program', hapiScore],
+              ['Falls Program', fallsScore],
+              ['Early Mobility', mobilityScore],
+              ['Equipment', equipmentScore],
+              ['Workforce Safety', workforceScore]
+            ].map(([label, score]) => `
+              <div style="background: rgba(255,255,255,0.1); padding: 15px; border-radius: 8px;">
+                <div style="font-size: 24px; font-weight: bold; color: ${gradeColor(score)};">${score || '--'}/5</div>
+                <div style="font-size: 11px; color: ${gradeColor(score)};">${gradeLabel(score)}</div>
+                <div style="font-size: 12px; margin-top: 5px;">${label}</div>
+              </div>
+            `).join('')}
+          </div>
+        </div>
+
+        <div style="background: #FEE2E2; border: 1px solid #FECACA; padding: 20px; border-radius: 12px; margin-bottom: 30px;">
+          <h3 style="color: #991B1B; margin: 0 0 10px 0;">Annual Cost of Preventable Events</h3>
+          <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 15px;">
+            <div><span style="font-size: 12px; color: #991B1B;">Pressure Injuries</span><br><strong style="font-size: 20px; color: #DC2626;">${fmt.format(hapiCount * hapiCost)}</strong></div>
+            <div><span style="font-size: 12px; color: #991B1B;">Patient Falls</span><br><strong style="font-size: 20px; color: #DC2626;">${fmt.format(fallCount * fallCost)}</strong></div>
+            <div><span style="font-size: 12px; color: #991B1B;">Workers' Comp</span><br><strong style="font-size: 20px; color: #DC2626;">${fmt.format(wcCost)}</strong></div>
+          </div>
+          <div style="border-top: 1px solid #FECACA; margin-top: 15px; padding-top: 15px; text-align: right;">
+            <strong style="font-size: 24px; color: #991B1B;">Total: ${fmt.format(totalCurrentCost)}</strong>
+          </div>
+        </div>
+
+        <div style="background: #DCFCE7; border: 1px solid #BBF7D0; padding: 20px; border-radius: 12px; margin-bottom: 30px;">
+          <h3 style="color: #166534; margin: 0 0 10px 0;">Projected Annual Savings with Atlas Mobility</h3>
+          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 20px;">
+            <div>
+              <h4 style="font-size: 13px; color: #166534; margin: 0 0 10px 0;">CONSERVATIVE</h4>
+              <p style="font-size: 11px; margin: 3px 0;">HAPI (50% reduction): ${fmt.format(Math.round(hapiCount * hapiCost * 0.50))}</p>
+              <p style="font-size: 11px; margin: 3px 0;">Falls (35% reduction): ${fmt.format(Math.round(fallCount * fallCost * 0.35))}</p>
+              <p style="font-size: 11px; margin: 3px 0;">Workers' Comp (60%): ${fmt.format(Math.round(wcCost * 0.60))}</p>
+              <p style="font-size: 16px; font-weight: bold; color: #166534; margin-top: 10px;">Net: ${fmt.format(Math.round(hapiCount*hapiCost*0.50 + fallCount*fallCost*0.35 + wcCost*0.60))}/year</p>
+            </div>
+            <div>
+              <h4 style="font-size: 13px; color: #166534; margin: 0 0 10px 0;">AGGRESSIVE</h4>
+              <p style="font-size: 11px; margin: 3px 0;">HAPI (77% reduction): ${fmt.format(Math.round(hapiCount * hapiCost * 0.77))}</p>
+              <p style="font-size: 11px; margin: 3px 0;">Falls (53% reduction): ${fmt.format(Math.round(fallCount * fallCost * 0.53))}</p>
+              <p style="font-size: 11px; margin: 3px 0;">Workers' Comp (92%): ${fmt.format(Math.round(wcCost * 0.92))}</p>
+              <p style="font-size: 16px; font-weight: bold; color: #166534; margin-top: 10px;">Net: ${fmt.format(Math.round(hapiCount*hapiCost*0.77 + fallCount*fallCost*0.53 + wcCost*0.92))}/year</p>
+            </div>
+          </div>
+        </div>
+
+        <div style="margin-bottom: 30px;">
+          <h3 style="color: #071B4E; border-bottom: 2px solid #0033C1; padding-bottom: 8px;">Key Findings & Recommendations</h3>
+          ${[
+            ['HAPI Program', hapiScore, state.hapi],
+            ['Falls Program', fallsScore, state.falls],
+            ['Early Mobility', mobilityScore, state.mobility],
+            ['Equipment', equipmentScore, state.equipment],
+            ['Workforce Safety', workforceScore, state.workforce]
+          ].map(([label, score, data]) => {
+            const notes = [];
+            if (data) Object.values(data).forEach(section => {
+              if (typeof section === 'object') Object.entries(section).forEach(([k,v]) => {
+                if (k.includes('otes') && v && typeof v === 'string' && v.trim()) notes.push(v);
+              });
+            });
+            return `
+              <div style="margin-bottom: 20px; padding: 15px; background: #F9FAFB; border-radius: 8px; border-left: 4px solid ${gradeColor(score)};">
+                <div style="display: flex; justify-content: space-between; align-items: center;">
+                  <h4 style="margin: 0; color: #071B4E;">${label}</h4>
+                  <span style="color: ${gradeColor(score)}; font-weight: bold;">${score || '--'}/5 — ${gradeLabel(score)}</span>
+                </div>
+                ${notes.length > 0 ? `<div style="margin-top: 10px; font-size: 13px; color: #344054;">${notes.map(n => `<p style="margin: 5px 0;">• ${n}</p>`).join('')}</div>` : '<p style="font-size: 13px; color: #667085; margin-top: 5px;">No notes recorded.</p>'}
+              </div>`;
+          }).join('')}
+        </div>
+
+        <div style="text-align: center; padding: 30px; background: #071B4E; color: white; border-radius: 12px; margin-top: 30px;">
+          <h3 style="margin: 0 0 10px 0;">Next Steps</h3>
+          <p style="font-size: 14px; margin: 0;">Atlas Mobility will prepare a customized program proposal based on these findings.<br>Contact your Atlas representative to schedule a follow-up meeting.</p>
+          <p style="font-size: 12px; color: #93C5FD; margin-top: 15px;">www.AtlasMobility.com | Enhancing patient safety while preventing employee injury</p>
+        </div>
+
+        <p style="font-size: 10px; color: #667085; text-align: center; margin-top: 20px;">
+          &copy; ${new Date().getFullYear()} Atlas Mobility. This assessment report is confidential and intended solely for ${state.hospitalName || 'the assessed facility'}.
+          Financial projections based on published national averages and documented Atlas Mobility client outcomes. Individual results may vary.
+        </p>
+      </div>
+    `;
+
+    // Open in new window for printing
+    const win = window.open('', '_blank');
+    win.document.write(`<!DOCTYPE html><html><head><title>Atlas Mobility Assessment Report - ${state.hospitalName || 'Hospital'}</title></head><body>${reportHTML}</body></html>`);
+    win.document.close();
+    win.print();
+  }
+
+  // ===== INIT =====
+  function initApp() {
+    document.getElementById('hospital-name').value = state.hospitalName || '';
+    document.getElementById('assessor-name').value = state.assessorName || '';
+    document.getElementById('assessment-date').value = state.assessmentDate || '';
+    document.getElementById('total-beds').value = state.totalBeds || '';
+    document.getElementById('avg-occupancy').value = state.avgOccupancy || '';
+    renderModule(state.currentModule || 'hapi');
+    updateBadges();
+  }
+
+  initApp();
+  </script>
+</body>
+</html>
